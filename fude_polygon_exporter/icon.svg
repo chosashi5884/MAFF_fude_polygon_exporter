@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%"   stop-color="#2d8a3a"/>
+      <stop offset="100%" stop-color="#1a5e25"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 背景: 角丸四角 -->
+  <rect x="1" y="1" width="30" height="30" rx="5" ry="5"
+        fill="url(#bg)" stroke="#14471c" stroke-width="1"/>
+
+  <!-- 筆ポリゴン（白い台形） -->
+  <polygon points="7,21 11,9 22,9 25,21"
+           fill="white" fill-opacity="0.75"
+           stroke="white" stroke-opacity="0.9" stroke-width="1" stroke-linejoin="round"/>
+
+  <!-- 頂点マーカー（赤丸） -->
+  <circle cx="7"  cy="21" r="2.2" fill="#e03c3c" stroke="#b01818" stroke-width="0.6"/>
+  <circle cx="11" cy="9"  r="2.2" fill="#e03c3c" stroke="#b01818" stroke-width="0.6"/>
+  <circle cx="22" cy="9"  r="2.2" fill="#e03c3c" stroke="#b01818" stroke-width="0.6"/>
+  <circle cx="25" cy="21" r="2.2" fill="#e03c3c" stroke="#b01818" stroke-width="0.6"/>
+
+  <!-- CSV 下矢印（右下、黄色） -->
+  <line x1="26" y1="22" x2="26" y2="27" stroke="#ffe032" stroke-width="2" stroke-linecap="round"/>
+  <polygon points="23,26 29,26 26,30" fill="#ffe032"/>
+  <!-- 横線（ファイルイメージ） -->
+  <line x1="22" y1="22" x2="30" y2="22" stroke="#ffe032" stroke-width="1.2" stroke-linecap="round" stroke-opacity="0.7"/>
+</svg>
