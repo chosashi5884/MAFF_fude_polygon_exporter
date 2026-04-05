@@ -2,7 +2,7 @@
 name=MAFF FudePolygonExporter
 qgisMinimumVersion=3.10
 description=農水省筆ポリゴン 頂点座標 CSV エクスポート
-version=1.0.0
+version=1.0.1
 author=Kobayashi Land and House Investigator Office (こばやし土地家屋調査士事務所)
 email=chosashi5884@gmail.com
 about=農水省筆ポリゴン（GeoJSON）から選択した地物の構成点座標を平面直角座標系（X=北方向,Y=東方向）でCSVエクスポートします。点名はpolygon_uuidの先頭3文字+連番で付番
