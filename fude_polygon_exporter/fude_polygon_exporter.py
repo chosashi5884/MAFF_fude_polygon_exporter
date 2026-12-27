@@ -17,7 +17,7 @@
 # Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 """
-MAFF FudePolygonExporter
+MAFF_FudePolygonExporter
 農水省筆ポリゴン 頂点座標 CSV エクスポート プラグイン
 
 処理概要:
@@ -33,24 +33,51 @@ MAFF FudePolygonExporter
 import os
 import math
 import csv
+import contextlib
 
-from PyQt5.QtCore import Qt, pyqtSignal, QVariant
-from PyQt5.QtGui import QColor, QIcon, QFont
-from PyQt5.QtWidgets import (
-    QAction, QDialog, QVBoxLayout, QHBoxLayout,
+from qgis.PyQt.QtCore import Qt, pyqtSignal
+from qgis.PyQt.QtGui import QColor, QIcon, QFont
+from qgis.PyQt.QtWidgets import (
+    QDialog, QVBoxLayout, QHBoxLayout,
     QPushButton, QLabel, QLineEdit, QFileDialog,
     QMessageBox, QGroupBox
 )
 from qgis.core import (
-    QgsProject, QgsWkbTypes, QgsCoordinateTransform,
+    Qgis, QgsProject, QgsWkbTypes, QgsCoordinateTransform,
     QgsVectorLayer, QgsPointXY, QgsRectangle,
     QgsFeatureRequest, QgsFeature, QgsGeometry,
-    QgsField, QgsFields,
     QgsSingleSymbolRenderer, QgsMarkerSymbol,
     QgsTextFormat, QgsPalLayerSettings, QgsVectorLayerSimpleLabeling,
     QgsTextBufferSettings
 )
 from qgis.gui import QgsMapTool, QgsRubberBand
+
+# Qt6 では QAction が QtGui に移動
+try:
+    from qgis.PyQt.QtGui import QAction
+except ImportError:
+    from qgis.PyQt.QtWidgets import QAction
+
+# ── QGIS 3.x / 4.x enum 互換 ────────────────────────────────────────────────
+try:  # QGIS 3.30+ / 4.x
+    GEOM_POLYGON = Qgis.GeometryType.Polygon
+except AttributeError:  # 旧 QGIS 3.x
+    GEOM_POLYGON = QgsWkbTypes.PolygonGeometry
+
+try:
+    WKB_POLYGON = Qgis.WkbType.Polygon
+    WKB_MULTIPOLYGON = Qgis.WkbType.MultiPolygon
+except AttributeError:
+    WKB_POLYGON = QgsWkbTypes.Polygon
+    WKB_MULTIPOLYGON = QgsWkbTypes.MultiPolygon
+
+try:  # QGIS 3.28+ / 4.x
+    SEL_SET = Qgis.SelectBehavior.SetSelection
+    SEL_ADD = Qgis.SelectBehavior.AddToSelection
+except AttributeError:
+    SEL_SET = QgsVectorLayer.SetSelection
+    SEL_ADD = QgsVectorLayer.AddToSelection
+
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -69,7 +96,7 @@ class FudeSelectTool(QgsMapTool):
         super().__init__(canvas)
         self._get_layer = get_layer_fn
 
-        self._rb = QgsRubberBand(canvas, QgsWkbTypes.PolygonGeometry)
+        self._rb = QgsRubberBand(canvas, GEOM_POLYGON)
         self._rb.setColor(QColor(0, 120, 215, 55))
         self._rb.setStrokeColor(QColor(0, 120, 215, 220))
         self._rb.setWidth(1)
@@ -79,7 +106,7 @@ class FudeSelectTool(QgsMapTool):
         self._dragging = False
 
     def canvasPressEvent(self, e):
-        if e.button() == Qt.LeftButton:
+        if e.button() == Qt.MouseButton.LeftButton:
             self._press_pos = e.pos()
             self._map_press = self.toMapCoordinates(e.pos())
             self._dragging = False
@@ -91,14 +118,14 @@ class FudeSelectTool(QgsMapTool):
             self._dragging = True
             end = self.toMapCoordinates(e.pos())
             p = self._map_press
-            self._rb.reset(QgsWkbTypes.PolygonGeometry)
+            self._rb.reset(GEOM_POLYGON)
             self._rb.addPoint(QgsPointXY(p.x(), p.y()), False)
             self._rb.addPoint(QgsPointXY(p.x(), end.y()), False)
             self._rb.addPoint(QgsPointXY(end.x(), end.y()), False)
             self._rb.addPoint(QgsPointXY(end.x(), p.y()), True)
 
     def canvasReleaseEvent(self, e):
-        if e.button() != Qt.LeftButton or self._press_pos is None:
+        if e.button() != Qt.MouseButton.LeftButton or self._press_pos is None:
             return
 
         layer = self._get_layer()
@@ -106,7 +133,7 @@ class FudeSelectTool(QgsMapTool):
             self._reset()
             return
 
-        add = bool(e.modifiers() & Qt.ShiftModifier)
+        add = bool(e.modifiers() & Qt.KeyboardModifier.ShiftModifier)
         map_crs = QgsProject.instance().crs()
         layer_crs = layer.crs()
 
@@ -116,8 +143,7 @@ class FudeSelectTool(QgsMapTool):
             if map_crs != layer_crs:
                 xf = QgsCoordinateTransform(map_crs, layer_crs, QgsProject.instance())
                 rect = xf.transformBoundingBox(rect)
-            beh = (QgsVectorLayer.AddToSelection if add
-                   else QgsVectorLayer.SetSelection)
+            beh = SEL_ADD if add else SEL_SET
             layer.selectByRect(rect, beh)
         else:
             tol = self.canvas().mapUnitsPerPixel() * 6
@@ -150,10 +176,10 @@ class FudeSelectTool(QgsMapTool):
         self._press_pos = None
         self._map_press = None
         self._dragging = False
-        self._rb.reset(QgsWkbTypes.PolygonGeometry)
+        self._rb.reset(GEOM_POLYGON)
 
     def deactivate(self):
-        self._rb.reset(QgsWkbTypes.PolygonGeometry)
+        self._rb.reset(GEOM_POLYGON)
         super().deactivate()
 
 
@@ -199,11 +225,11 @@ def extract_rings(geom):
     flat = QgsWkbTypes.flatType(geom.wkbType())
     raw_rings = []
 
-    if flat == QgsWkbTypes.Polygon:
+    if flat == WKB_POLYGON:
         poly = geom.asPolygon()
         if poly:
             raw_rings.append(poly[0])
-    elif flat == QgsWkbTypes.MultiPolygon:
+    elif flat == WKB_MULTIPOLYGON:
         for poly in geom.asMultiPolygon():
             if poly:
                 raw_rings.append(poly[0])
@@ -258,6 +284,22 @@ def build_vertex_data(feature, layer, project_crs):
     return records
 
 
+
+def _overpoint_placement():
+    """QGIS のバージョンに応じた LabelPlacement.OverPoint を返す。"""
+    candidates = (
+        getattr(getattr(Qgis, 'LabelPlacement', None), 'OverPoint', None),        # 3.26+ / 4.x
+        getattr(getattr(QgsPalLayerSettings, 'Placement', None), 'OverPoint', None),  # 旧 3.x
+    )
+    return next((c for c in candidates if c is not None), 1)
+
+
+def _safe_disconnect(signal, slot):
+    """未接続・削除済みオブジェクトによる例外を無視してシグナルを切断する。"""
+    with contextlib.suppress(TypeError, RuntimeError):
+        signal.disconnect(slot)
+
+
 # ═══════════════════════════════════════════════════════════════════════════════
 #  Point layer builder
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -302,22 +344,7 @@ def create_point_layer(all_records, project_crs, layer_name):
     lbl = QgsPalLayerSettings()
     lbl.fieldName = '点名'
     lbl.enabled = True
-    # QGIS バージョンにより enum 型が異なるため AttributeError/TypeError 両方を捕捉
-    _placement_set = False
-    try:
-        from qgis.core import Qgis
-        lbl.placement = Qgis.LabelPlacement.OverPoint   # 3.28+
-        _placement_set = True
-    except (AttributeError, TypeError):
-        pass
-    if not _placement_set:
-        try:
-            lbl.placement = QgsPalLayerSettings.Placement.OverPoint
-            _placement_set = True
-        except (AttributeError, TypeError):
-            pass
-    if not _placement_set:
-        lbl.placement = 1  # 整数フォールバック (OverPoint)
+    lbl.placement = _overpoint_placement()
 
     txt_fmt = QgsTextFormat()
     txt_fmt.setFont(QFont("Arial", 7))
@@ -354,7 +381,7 @@ class FudeExportDialog(QDialog):
         self._connected_layer = None
 
         self.setWindowTitle("筆ポリゴン 頂点座標 CSV エクスポート")
-        self.setWindowFlags(self.windowFlags() | Qt.WindowStaysOnTopHint)
+        self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowStaysOnTopHint)
         self.setMinimumWidth(460)
         self._build_ui()
 
@@ -479,9 +506,10 @@ class FudeExportDialog(QDialog):
             ret = QMessageBox.question(
                 self, "確認",
                 f"「{layer_name}」は既に読み込まれています。\n再度読み込みますか？",
-                QMessageBox.Yes | QMessageBox.No, QMessageBox.No
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No
             )
-            if ret == QMessageBox.No:
+            if ret == QMessageBox.StandardButton.No:
                 self._set_target_layer(existing[0])
                 self.lbl_loaded.setText(
                     f"✔ 既存レイヤを使用（{existing[0].featureCount():,} 件）")
@@ -495,7 +523,7 @@ class FudeExportDialog(QDialog):
             )
             return
 
-        if layer.geometryType() != QgsWkbTypes.PolygonGeometry:
+        if layer.geometryType() != GEOM_POLYGON:
             QMessageBox.warning(
                 self, "警告",
                 "読み込んだファイルにポリゴン地物が含まれていません。\n"
@@ -523,10 +551,7 @@ class FudeExportDialog(QDialog):
     def _set_target_layer(self, layer):
         """対象レイヤを切り替え、selectionChanged シグナルを繋ぎ直す。"""
         if self._connected_layer:
-            try:
-                self._connected_layer.selectionChanged.disconnect(self._update_count)
-            except Exception:
-                pass
+            _safe_disconnect(self._connected_layer.selectionChanged, self._update_count)
         self._target_layer = layer
         self._connected_layer = layer
         if layer:
@@ -565,11 +590,8 @@ class FudeExportDialog(QDialog):
 
     def _deactivate_select_tool(self, restore_canvas=True):
         if self._select_tool:
-            try:
-                self._select_tool.deactivated.disconnect(
-                    self._on_tool_externally_deactivated)
-            except Exception:
-                pass
+            _safe_disconnect(self._select_tool.deactivated,
+                             self._on_tool_externally_deactivated)
             self._select_tool = None
         if restore_canvas:
             if self._prev_tool:
@@ -700,10 +722,7 @@ class FudeExportDialog(QDialog):
     def closeEvent(self, e):
         self._deactivate_select_tool(restore_canvas=True)
         if self._connected_layer:
-            try:
-                self._connected_layer.selectionChanged.disconnect(self._update_count)
-            except Exception:
-                pass
+            _safe_disconnect(self._connected_layer.selectionChanged, self._update_count)
         super().closeEvent(e)
 
 

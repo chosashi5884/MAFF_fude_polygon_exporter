@@ -1,17 +1,20 @@
 [general]
-name=MAFF FudePolygonExporter
+name=FudePolygonExporter
 qgisMinimumVersion=3.10
+qgisMaximumVersion=4.99
 description=農水省筆ポリゴン 頂点座標 CSV エクスポート
-version=1.0.1
+version=1.1.0
 author=Kobayashi Land and House Investigator Office (こばやし土地家屋調査士事務所)
-email=chosashi5884@gmail.com
-about=農水省筆ポリゴン（GeoJSON）から選択した地物の構成点座標を平面直角座標系（X=北方向,Y=東方向）でCSVエクスポートします。点名はpolygon_uuidの先頭3文字+連番で付番
+email=
+about=農水省筆ポリゴン（GeoJSON）から選択した地物の筆界点座標を平面直角座標系（X=北方向,Y=東方向）でCSVエクスポートします。点名はpolygon_uuidの先頭3文字+連番で付番し、各ポリゴンの北東頂点から時計回りに出力します。エクスポートと同時に頂点をポイントレイヤとしてマップに表示します。
 tracker=https://github.com/chosashi5884/MAFF_fude_polygon_exporter/issues
 repository=https://github.com/chosashi5884/MAFF_fude_polygon_exporter
 tags=agriculture,fude,polygon,export,csv,survey,平面直角座標系,筆ポリゴン,農水省
 homepage=https://github.com/chosashi5884/MAFF_fude_polygon_exporter
-category=Vector plugin
+category=Vector
 icon=icon.svg
 experimental=False
 deprecated=False
-changelog=1.0.0 - 初回リリース
+changelog=
+    1.1.0 - QGIS 4.x (Qt6) 対応。QGIS 3.x でも引き続き動作
+    1.0.0 - 初回リリース
